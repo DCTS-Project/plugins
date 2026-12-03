@@ -27,16 +27,54 @@ ContextMenu.registerContextMenu(
 
                 // account link code here
                 socket.emit("linkDiscordAccount", {id: UserManager.getID(), token: UserManager.getToken(), target: memberId}, async function (response) {
-                    console.log(response)
+                    showSystemMessage({
+                        title: "Discord Bridge",
+                        text: response?.error ?? "Check your Discord DMs and confirm the link request.",
+                        icon: response?.error ? "error" : "success",
+                        type: response?.error ? "error" : "success",
+                        duration: 6000
+                    });
                 });
             },
             condition: async (data) => {
                 let memberType = data.element?.closest(".memberlist-container")?.getAttribute("data-member-type");
-                return memberType === "discord_user"
+                if(memberType !== "discord_user") return false;
+
+                let link = await getDiscordLink();
+                return link?.linked !== true;
             },
             type: "success"
+        },
+        {
+            icon: "&#10022;",
+            text: "Unlink Discord Account",
+            callback: async () => {
+                socket.emit("unlinkDiscordAccount", {id: UserManager.getID(), token: UserManager.getToken()}, async function (response) {
+                    showSystemMessage({
+                        title: "Discord Bridge",
+                        text: response?.error ?? "Your Discord account was unlinked.",
+                        icon: response?.error ? "error" : "success",
+                        type: response?.error ? "error" : "success",
+                        duration: 6000
+                    });
+                });
+            },
+            condition: async (data) => {
+                let memberId = data.element?.closest(".memberlist-container")?.getAttribute("data-member-id");
+                let link = await getDiscordLink();
+                return link?.linked === true && String(link.discordUserId) === String(memberId);
+            },
+            type: "error"
         }
     ])
+
+function getDiscordLink(){
+    return new Promise(resolve => {
+        socket.emit("getDiscordLink", {id: UserManager.getID(), token: UserManager.getToken()}, function (response) {
+            resolve(response);
+        })
+    })
+}
 
 // on message SEND event
 EventDispatcher.on("messageSend", async(payload) => {
