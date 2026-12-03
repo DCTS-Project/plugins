@@ -8,6 +8,7 @@ import {resolveCategoryByChannelId, resolveGroupByChannelId} from "../../../../m
 import {generateId, getCastingMemberObject} from "../../../../modules/functions/main.mjs";
 import {emitDeletedMessage, emitEditedMessage, emitNewMessage} from "../../sockets/dcts/sendMessage.mjs";
 import DCTS from "../../../../sdk/v1/backend/dcts_sdk.mjs";
+import {getLinkedMemberId, getLinkedProfile} from "./links.mjs";
 
 export function initDiscordMessageSync() {
     if (!client) {
@@ -208,14 +209,14 @@ async function saveDiscordMessage(discordMessage, editedMessageId = null) {
     return dctsMessage;
 }
 
-function discordTextToHTML(text = "") {
-    return text;
-    return text
+export function discordTextToHTML(text = "") {
+    return String(text ?? "")
         .replaceAll("&", "&amp;")
         .replaceAll("<", "&lt;")
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#039;");
+        .replaceAll("'", "&#039;")
+        .replaceAll("\n", "<br>");
 }
 
 function createDCTSMessage(discordMessage) {
@@ -231,7 +232,7 @@ function createDCTSMessage(discordMessage) {
         createdAt: discordMessage.createdTimestamp,
         editedAt: discordMessage.editedTimestamp ?? null,
         author: {
-            id: discordMessage.author?.id ?? null,
+            id: getLinkedMemberId(discordMessage.author?.id) ?? discordMessage.author?.id ?? null,
             username:
                 discordMessage.member?.displayName ??
                 discordMessage.author?.globalName ??
@@ -250,10 +251,10 @@ function createDCTSMessage(discordMessage) {
     );
 
     // and some media shit for uploads etc
-    message.message = appendDiscordMediaLinks(
+    message.message = discordTextToHTML(appendDiscordMediaLinks(
         discordMessage,
         discordMessage.content ?? ""
-    );
+    ));
 
     if (discordMessage.reference?.messageId) {
         message.reply = {
@@ -336,10 +337,11 @@ export async function sendDiscordMessage(message) {
         });
     }
 
+    const linkedProfile = getLinkedProfile(authorId);
     const options = {
         content: message.message ?? "",
-        username: member.name ?? "Unknown",
-        avatarURL: member.icon ?? undefined,
+        username: linkedProfile?.username ?? member.name ?? "Unknown",
+        avatarURL: linkedProfile?.avatar ?? member.icon ?? undefined,
         allowedMentions: {
             parse: []
         }
@@ -355,6 +357,7 @@ export async function sendDiscordMessage(message) {
 
         await saveChatMessage({
             ...message,
+            message: discordTextToHTML(message.message),
             messageId: message.editedMsgId,
             group: message.group ?? resolveGroupByChannelId(message.room),
             category: message.category ?? resolveCategoryByChannelId(message.room),
@@ -377,6 +380,7 @@ export async function sendDiscordMessage(message) {
 
     const dctsMessage = {
         ...message,
+        message: discordTextToHTML(message.message),
         messageId: discordMessage.id,
         group: message.group ?? resolveGroupByChannelId(message.room),
         category: message.category ?? resolveCategoryByChannelId(message.room),
